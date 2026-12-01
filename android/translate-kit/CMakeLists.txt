@@ -48,6 +48,10 @@ target_link_options(translate-kit
         "-Wl,--exclude-libs,ALL"
         "-Wl,--gc-sections"
         "-Wl,--icf=all"
+        # Compact .rela.dyn (Android APS2 format, API 23+; minSdk is 28) and let
+        # lld tail-merge strings. Together ~0.35 MB off the arm64 .so.
+        "-Wl,--pack-dyn-relocs=android"
+        "-Wl,-O2"
         "-Wl,--build-id=none"
         "-Wl,-z,common-page-size=16384"
         "-Wl,-z,max-page-size=16384")
