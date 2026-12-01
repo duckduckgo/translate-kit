@@ -68,6 +68,10 @@ Steps 1–2 are shared by all platforms; the build itself is per-platform.
 cd android && ./gradlew :translate-kit:assembleRelease
 ```
 
+To try a branch in an app without building locally, run the **Build Android AAR** workflow
+(Actions → Build Android AAR → Run workflow, then pick the branch). It uploads the AAR as a Maven
+repository, and the run summary shows the Gradle lines to point the app at it.
+
 **Apple** (Xcode + CMake/Ninja) — builds the per-slice merged static libs and assembles
 `apple/build/TranslateKit.xcframework`:
 

@@ -1,0 +1,137 @@
+# Copyright 2026 Marcos Holgado
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Builds the Android AAR from any branch, on demand, so it can be tried in an app
+# without a local NDK/engine build. Actions → "Build Android AAR" → Run workflow,
+# then pick the branch in the "Use workflow from" dropdown. For a branch created
+# before this file existed, pick main there and type the branch (or a tag/commit)
+# into the "Branch or commit to build" field instead.
+#
+# From a terminal:
+#   gh workflow run build-aar.yml --ref <branch>
+#   gh workflow run build-aar.yml -f ref=<branch-tag-or-sha>
+#
+# The artifact is a local Maven repository holding the AAR (both shipped ABIs) at
+# version <VERSION>-<branch>-SNAPSHOT. A SNAPSHOT version skips signing, so no
+# secrets are used. The run summary has the Gradle lines to paste into the app.
+
+name: Build Android AAR
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch or commit to build (leave empty to build the branch picked above)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  aar:
+    name: Build AAR
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Init engine submodules
+        run: |
+          git submodule update --init --checkout --recursive third_party/cld2
+          git submodule update --init --checkout third_party/zstd
+          git submodule update --init --checkout third_party/translations
+          git -C third_party/translations submodule update --init --recursive \
+            inference/3rd_party/ssplit-cpp \
+            inference/marian-fork/src/3rd_party/sentencepiece \
+            inference/marian-fork/src/3rd_party/intgemm \
+            inference/marian-fork/src/3rd_party/ruy \
+            inference/marian-fork/src/3rd_party/simd_utils
+
+      - name: Apply engine patches
+        run: bash scripts/apply-engine-patches.sh
+
+      # Maven version: <VERSION>-<branch>-SNAPSHOT, with the branch reduced to
+      # characters that are safe in a version and a file name. The artifact name
+      # adds the short commit, so you can tell builds of the same branch apart.
+      - name: Compute version
+        id: v
+        env:
+          REF_INPUT: ${{ inputs.ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          label="${REF_INPUT:-$REF_NAME}"
+          label="$(printf '%s' "$label" | sed -E 's/[^A-Za-z0-9.]+/-/g; s/^-+//; s/-+$//')"
+          version="$(tr -d '[:space:]' < VERSION)-${label}-SNAPSHOT"
+          sha="$(git rev-parse --short HEAD)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "artifact=translate-kit-android-${label}-${sha}" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Version: $version ($sha)"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install NDK + CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;28.2.13676358" "cmake;3.22.1"
+
+      # Builds the engine for both shipped ABIs (arm64-v8a, x86_64) and publishes
+      # the AAR, POM and module metadata into a Maven repository layout.
+      - name: Build AAR
+        env:
+          VERSION_NAME: ${{ steps.v.outputs.version }}
+        run: |
+          cd android && ./gradlew :translate-kit:publishToMavenLocal \
+            --no-daemon -PVERSION_NAME="$VERSION_NAME"
+          mkdir -p "$GITHUB_WORKSPACE/maven-repo/com/duckduckgo/translatekit"
+          cp -R "$HOME/.m2/repository/com/duckduckgo/translatekit/translate-kit-android" \
+            "$GITHUB_WORKSPACE/maven-repo/com/duckduckgo/translatekit/"
+          ls -l "$GITHUB_WORKSPACE/maven-repo/com/duckduckgo/translatekit/translate-kit-android/$VERSION_NAME"
+          unzip -l "$GITHUB_WORKSPACE/maven-repo/com/duckduckgo/translatekit/translate-kit-android/$VERSION_NAME/translate-kit-android-$VERSION_NAME.aar" '*.so'
+
+      - name: Upload Maven repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.v.outputs.artifact }}
+          path: maven-repo
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Summary
+        env:
+          VERSION_NAME: ${{ steps.v.outputs.version }}
+          ARTIFACT: ${{ steps.v.outputs.artifact }}
+          SHA: ${{ steps.v.outputs.sha }}
+        run: |
+          {
+            echo "## translate-kit AAR \`$VERSION_NAME\` ($SHA)"
+            echo
+            echo "1. Download **$ARTIFACT** from the Artifacts section below and unzip it, e.g. to \`~/translate-kit-aar\`."
+            echo "2. In the app's \`settings.gradle\`, add this as the first entry in \`dependencyResolutionManagement { repositories { … } }\`:"
+            echo
+            echo '   ```groovy'
+            echo '   maven { url = uri("/Users/<you>/translate-kit-aar") }'
+            echo '   ```'
+            echo "3. Set the dependency to \`com.duckduckgo.translatekit:translate-kit-android:$VERSION_NAME\`."
+            echo
+            echo "Every build of a branch has the same version. After unzipping a newer build over the old one, rebuild the app once with \`--refresh-dependencies\`."
+          } >> "$GITHUB_STEP_SUMMARY"
