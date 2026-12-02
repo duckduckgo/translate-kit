@@ -50,8 +50,8 @@ let binaryTarget: Target = useLocalXCFramework
         name: "CTranslateKitBinary",
         // RELEASE-MANAGED: the version in this URL and the checksum are rewritten
         // by .github/workflows/release.yml for each release; do not hand-edit.
-        url: "https://github.com/duckduckgo/translate-kit/releases/download/v0.5.0/TranslateKit.xcframework.zip",
-        checksum: "a5a04dfa0d4ee3350b8e5815ae573428fa3dc5c82800920c2a3bc4653b941a05")
+        url: "https://github.com/duckduckgo/translate-kit/releases/download/v0.5.1/TranslateKit.xcframework.zip",
+        checksum: "d61ffe97303a0b8da013de6d6412cc32c2cd3caf7a924d0f48cd9aacc5b2ceda")
 
 let package = Package(
     name: "TranslateKit",
