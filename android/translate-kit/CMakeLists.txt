@@ -26,7 +26,8 @@ project(translate_kit_jni LANGUAGES CXX)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../core ${CMAKE_CURRENT_BINARY_DIR}/translatekit_core)
 
 add_library(translate-kit SHARED
-        src/main/cpp/translate.cpp)
+        src/main/cpp/translate.cpp
+        src/main/cpp/demangle_stub.cpp)
 
 target_link_libraries(translate-kit
         PRIVATE
@@ -48,6 +49,14 @@ target_link_options(translate-kit
         "-Wl,--exclude-libs,ALL"
         "-Wl,--gc-sections"
         "-Wl,--icf=all"
+        # Compact relocations and let lld tail-merge strings (~0.4 MB together).
+        # RELR packs the relative relocations; the rest use Android's APS2
+        # format. Bionic reads RELR from API 28 only via the DT_ANDROID_RELR
+        # tags (standard DT_RELR needs API 30), hence --use-android-relr-tags
+        # while minSdk is 28.
+        "-Wl,--pack-dyn-relocs=android+relr"
+        "-Wl,--use-android-relr-tags"
+        "-Wl,-O2"
         "-Wl,--build-id=none"
         "-Wl,-z,common-page-size=16384"
         "-Wl,-z,max-page-size=16384")

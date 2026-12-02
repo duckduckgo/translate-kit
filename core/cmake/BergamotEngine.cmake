@@ -118,6 +118,17 @@ function(translatekit_add_engine engine_dir)
         set(USE_RUY_SGEMM ON CACHE BOOL "" FORCE)
     endif()
 
+    # marian's CMakeLists *replaces* CMAKE_CXX_FLAGS (it does not append), which
+    # silently drops the toolchain's -ffunction-sections -fdata-sections (the NDK
+    # adds them) for marian and every 3rd-party target under it — sentencepiece,
+    # ruy, yaml-cpp, zlib, faiss, pathie, cpuinfo. Without them --gc-sections can
+    # only drop whole objects, so ~0.8 MB of dead code stayed in the Android .so.
+    # Directory compile options survive that reset and are inherited by the
+    # subdirectory. Not needed on Apple: ld64 -dead_strip already works per symbol.
+    if(NOT APPLE AND NOT MSVC)
+        add_compile_options(-ffunction-sections -fdata-sections)
+    endif()
+
     add_subdirectory(${engine_dir} ${CMAKE_BINARY_DIR}/bergamot EXCLUDE_FROM_ALL)
 
     # The bergamot wrapper and marian itself include marian's SIMD headers.

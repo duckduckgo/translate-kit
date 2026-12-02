@@ -84,6 +84,16 @@
 #     x86-mach and topology branches already do. Needed for the iOS arm slices
 #     (device + arm64 simulator). Pair with -DCMAKE_SYSTEM_PROCESSOR=<arch> at
 #     configure (build-apple.sh), which is what makes cpuinfo enter the arm branch.
+#   0011-marian-drop-sentencepiece-training
+#     marian's SentencePieceVocab::create() trains a new vocabulary via
+#     SentencePieceTrainer. translate-kit is inference-only and never calls it, but
+#     it is a virtual method, so the vtable keeps it (and all of sentencepiece_train,
+#     ~1.4 MB of mostly normalization-rule tables) alive past --gc-sections /
+#     -dead_strip. Replace the body with an ABORT. Binary-size fix; all targets.
+#   0012-ssplit-pcre2-no-jit-android
+#     Build PCRE2 without JIT on Android too (iOS already does, via 0009). The JIT
+#     compiler is ~330 KB of .so; ssplit checks PCRE2_CONFIG_JIT and falls back to
+#     the interpreter. Binary-size fix; Android. Applies on top of 0009.
 #
 # Patches 0002-0004 are needed to build the engine on modern compilers / macOS
 # (the Apple target); 0005-0006 are needed for the x86_64 ABI; 0008-0010 are
@@ -91,6 +101,7 @@
 # cross-compiled / non-host-OS Apple slices, 0010 for the iOS arm slices). The
 # Android arm64 NDK build needs only 0001 to build (the other build patches are
 # harmless there); 0007 is a runtime correctness fix that matters on every target.
+# 0011-0012 only shrink the binary.
 
 set -euo pipefail
 

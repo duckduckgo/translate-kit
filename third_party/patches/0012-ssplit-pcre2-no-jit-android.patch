@@ -1,0 +1,18 @@
+diff --git a/inference/3rd_party/ssplit-cpp/cmake/FindPCRE2.cmake b/inference/3rd_party/ssplit-cpp/cmake/FindPCRE2.cmake
+--- a/inference/3rd_party/ssplit-cpp/cmake/FindPCRE2.cmake
++++ b/inference/3rd_party/ssplit-cpp/cmake/FindPCRE2.cmake
+@@ -37,6 +37,14 @@
+     set(PCRE2_JIT_OPTION  "-DPCRE2_SUPPORT_JIT=ON")
+   endif()
+ 
++  # translate-kit: build PCRE2 without JIT on Android too. It works there but
++  # costs ~330 KB of .so; sentence splitting is a tiny share of runtime next to
++  # NMT, and ssplit checks PCRE2_CONFIG_JIT and falls back to the interpreter
++  # (the same path iOS already runs).
++  if(ANDROID)
++    set(PCRE2_JIT_OPTION  "-DPCRE2_SUPPORT_JIT=OFF")
++  endif()
++
+   # CMAKE_CROSSCOMPILING_EMULATOR might contain semicolon (;) separated arguments. Preventing list
+   # expansion on the arguments of this variable before adding it to PCRE2_CONFIGURE_OPTIONS
+   # by replacing semicolon with $<SEMICOLON> as per:
